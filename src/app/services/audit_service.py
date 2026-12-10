@@ -16,7 +16,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -363,7 +363,10 @@ async def revoke_mark(db: AsyncSession, *, mark_id: int, admin_id: int) -> ChatA
 
 async def stats(db: AsyncSession) -> dict:
     """概览页卡片：近 7 日问答量、待复核高危、已标记数。"""
-    since = datetime.combine(date.today(), time.min)
+    # Message.created_at 由服务端 func.now() 写入（SQLite 存 UTC）。
+    # 这里必须用 UTC 的「今天零点」做下界，否则在本地时区早于 UTC 的日子里
+    # （如 UTC+8 的 00:00–08:00），本地 today() 会比库里时间晚一天，把当天回答全算成 0。
+    since = datetime.combine(datetime.now(UTC).date(), time.min)
     total_sessions = int((await db.execute(select(func.count(ChatSession.id)))).scalar() or 0)
     total_messages = int(
         (
